@@ -1,13 +1,393 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Client {
+  id        Int      @id @default(autoincrement())
+  nom       String
+  email     String?
+  telephone String?
+  adresse   String?
+  actif     Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  projets    Projet[]
+  livraisons Livraison[]
+}
+
+model Projet {
+  id            Int       @id @default(autoincrement())
+  nom           String
+  description   String?
+  statut        String    @default("EN_COURS")
+  dateDebut     DateTime?
+  dateFinPrevue DateTime?
+  avancement    Int       @default(0)
+  actif         Boolean   @default(true)
+
+  clientId      Int
+  client        Client    @relation(fields: [clientId], references: [id])
+
+  ordresFabrication OrdreFabrication[]
+  traces            TraceAction[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+enum UserRole {
+  ADMIN
+  CHEF_ATELIER
+  OPERATEUR
+  QUALITE
+  MAGASINIER
+  RESPONSABLE
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  nom       String
+  prenom    String?
+  email     String   @unique
+  password  String
+  role      UserRole @default(OPERATEUR)
+  actif     Boolean  @default(true)
+
+  controlesQualite ControleQualite[]
+  mouvementsStock  MouvementStock[]
+  traces           TraceAction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum SpecialiteOperateur {
+  DEBIT
+  USINAGE
+  ASSEMBLAGE
+  SOUDURE
+  QUALITE
+  POLYVALENT
+}
+
+model Operateur {
+  id         Int                 @id @default(autoincrement())
+  matricule String              @unique
+  nom        String
+  prenom     String?
+  telephone  String?
+  email      String?
+  specialite SpecialiteOperateur @default(POLYVALENT)
+  actif      Boolean             @default(true)
+
+  operations OperationProduction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum StatutMachine {
+  OPERATIONNELLE
+  MAINTENANCE
+  PANNE
+  ARRETEE
+}
+
+model Machine {
+  id                       Int           @id @default(autoincrement())
+  code                     String        @unique
+  nom                      String
+  type                     String?
+  statut                   StatutMachine @default(OPERATIONNELLE)
+  dateDerniereMaintenance  DateTime?
+  dateProchaineMaintenance DateTime?
+  actif                    Boolean       @default(true)
+
+  operations OperationProduction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum PrioriteOF {
+  BASSE
+  NORMALE
+  HAUTE
+  URGENTE
+}
+
+enum StatutOF {
+  PLANIFIE
+  EN_COURS
+  TERMINE
+  BLOQUE
+  VALIDE
+  EXPEDIE
+  ANNULE
+}
+
+model OrdreFabrication {
+  id              Int       @id @default(autoincrement())
+  numero          String    @unique
+  designation     String
+  description     String?
+  quantite        Int       @default(1)
+  priorite        PrioriteOF @default(NORMALE)
+  statut          StatutOF   @default(PLANIFIE)
+  avancement      Int        @default(0)
+
+  dateDebutPrevue DateTime?
+  dateFinPrevue   DateTime?
+  dateDebutReelle DateTime?
+  dateFinReelle   DateTime?
+
+  projetId        Int
+  projet          Projet @relation(fields: [projetId], references: [id])
+
+  operations       OperationProduction[]
+  mouvementsStock  MouvementStock[]
+  produitsFinis    ProduitFini[]
+  traces           TraceAction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum TypeOperation {
+  DEBIT
+  USINAGE
+  ASSEMBLAGE
+  SOUDURE
+  CONTROLE_QUALITE
+}
+
+enum StatutOperation {
+  PLANIFIEE
+  EN_COURS
+  TERMINEE
+  BLOQUEE
+  ANNULEE
+}
+
+model OperationProduction {
+  id              Int             @id @default(autoincrement())
+  type            TypeOperation
+  statut          StatutOperation @default(PLANIFIEE)
+  ordre           Int?
+  description     String?
+  dureeEstimee    Float?
+  dureeReelle     Float?
+
+  dateDebutPrevue DateTime?
+  dateFinPrevue   DateTime?
+  dateDebutReelle DateTime?
+  dateFinReelle   DateTime?
+
+  ordreFabricationId Int
+  ordreFabrication   OrdreFabrication @relation(fields: [ordreFabricationId], references: [id])
+
+  operateurId Int?
+  operateur   Operateur? @relation(fields: [operateurId], references: [id])
+
+  machineId Int?
+  machine   Machine? @relation(fields: [machineId], references: [id])
+
+  controlesQualite ControleQualite[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum ResultatQualite {
+  CONFORME
+  NON_CONFORME
+  A_REPRENDRE
+}
+
+model ControleQualite {
+  id          Int             @id @default(autoincrement())
+  resultat    ResultatQualite
+  remarques   String?
+  dateControle DateTime       @default(now())
+
+  operationId Int
+  operation   OperationProduction @relation(fields: [operationId], references: [id])
+
+  controleurId Int?
+  controleur   User? @relation(fields: [controleurId], references: [id])
+
+  nonConformites NonConformite[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum StatutNonConformite {
+  OUVERTE
+  EN_COURS
+  CLOTUREE
+}
+
+model NonConformite {
+  id               Int                  @id @default(autoincrement())
+  description      String
+  gravite          String?
+  actionCorrective String?
+  statut           StatutNonConformite  @default(OUVERTE)
+
+  controleQualiteId Int
+  controleQualite   ControleQualite @relation(fields: [controleQualiteId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum CategorieMatiere {
+  IPE
+  HEA
+  HEB
+  UPN
+  CORNIERE
+  TUBE
+  TOLE
+  PLAT
+  AUTRE
+}
+
+model MatierePremiere {
+  id          Int              @id @default(autoincrement())
+  reference   String           @unique
+  designation String
+  categorie   CategorieMatiere @default(AUTRE)
+  unite       String           @default("kg")
+  stockActuel Float            @default(0)
+  seuilMin    Float            @default(0)
+  emplacement String?
+  actif       Boolean          @default(true)
+
+  mouvements MouvementStock[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum TypeMouvementStock {
+  ENTREE
+  SORTIE
+  AJUSTEMENT
+}
+
+model MouvementStock {
+  id                Int                @id @default(autoincrement())
+  type              TypeMouvementStock
+  quantite          Float
+  motif             String?
+  referenceDocument String?
+  fournisseur       String?
+
+  matiereId Int
+  matiere   MatierePremiere @relation(fields: [matiereId], references: [id])
+
+  ordreFabricationId Int?
+  ordreFabrication   OrdreFabrication? @relation(fields: [ordreFabricationId], references: [id])
+
+  userId Int?
+  user   User? @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+enum StatutProduitFini {
+  EN_STOCK
+  RESERVE
+  EXPEDIE
+  REBUT
+}
+
+model ProduitFini {
+  id          Int               @id @default(autoincrement())
+  code        String            @unique
+  designation String
+  quantite    Int               @default(1)
+  statut      StatutProduitFini @default(EN_STOCK)
+  emplacement String?
+
+  ordreFabricationId Int?
+  ordreFabrication   OrdreFabrication? @relation(fields: [ordreFabricationId], references: [id])
+
+  livraisonProduits LivraisonProduit[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum StatutLivraison {
+  BROUILLON
+  VALIDEE
+  ANNULEE
+}
+
+model Livraison {
+  id            Int             @id @default(autoincrement())
+  numero        String          @unique
+  dateLivraison DateTime?
+  statut        StatutLivraison @default(BROUILLON)
+  remarques     String?
+
+  clientId Int
+  client   Client @relation(fields: [clientId], references: [id])
+
+  produits LivraisonProduit[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model LivraisonProduit {
+  livraisonId    Int
+  produitFiniId  Int
+  quantite       Int @default(1)
+
+  livraison   Livraison   @relation(fields: [livraisonId], references: [id])
+  produitFini ProduitFini @relation(fields: [produitFiniId], references: [id])
+
+  @@id([livraisonId, produitFiniId])
+}
+
+enum ActionTrace {
+  CREATE_CLIENT
+  CREATE_PROJECT
+  CREATE_OF
+  UPDATE_OF_STATUS
+  START_OPERATION
+  FINISH_OPERATION
+  QUALITY_CONTROL
+  STOCK_IN
+  STOCK_OUT
+  DELIVERY_VALIDATED
+}
+
+model TraceAction {
+  id          Int         @id @default(autoincrement())
+  action      ActionTrace
+  description String?
+  entityType  String?
+  entityId    Int?
+
+  userId Int?
+  user   User? @relation(fields: [userId], references: [id])
+
+  projetId Int?
+  projet   Projet? @relation(fields: [projetId], references: [id])
+
+  ordreFabricationId Int?
+  ordreFabrication   OrdreFabrication? @relation(fields: [ordreFabricationId], references: [id])
+
+  createdAt DateTime @default(now())
 }
